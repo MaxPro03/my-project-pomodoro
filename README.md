@@ -18,11 +18,11 @@ The timer itself works without a database; only login, sync and stats need one.
 ## Structure (FEOD)
 
 The project follows [FEOD](https://feod.dev/) — Fractal Entity Oriented Design.
-Imports only go one way: `common → modules → pages → app`. Modules are used only through their `index.js`;
+Imports only go one way: `common → modules → pages → app`. Modules are used only through their `index.ts`;
 `common` has no index files. Nuxt auto-imports from our folders are off, everything is imported explicitly.
 
 ```
-nuxt.config.js  Nuxt, PWA, head, session cookie
+nuxt.config.ts  Nuxt, PWA, head, session cookie
 src/
   app.vue     root component (Nuxt requires it here)
   app/        styles, integrations/ (Nuxt plugins: pinia, backend wiring), assets/

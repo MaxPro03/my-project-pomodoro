@@ -1,5 +1,5 @@
 {
-  // editor support only (the project is plain JS): Nuxt generates the real config with the @/ and ~/ aliases
+  // type checking (`npm run typecheck`) and the editor: Nuxt generates the real config with the @/ and ~/ aliases
   "files": [],
   "references": [
     { "path": "./.nuxt/tsconfig.app.json" },

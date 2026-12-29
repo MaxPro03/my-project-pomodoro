@@ -9,16 +9,19 @@
   </svg>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { computed } from 'vue'
 
-const props = defineProps({
-  rows: { type: Array, required: true },
-  palette: { type: Object, required: true },
-  px: { type: Number, default: 4 },
-})
+const props = withDefaults(
+  defineProps<{
+    rows: string[] // one string per pixel row, one palette key per character
+    palette: Record<string, string>
+    px?: number
+  }>(),
+  { px: 4 }
+)
 
-const width = computed(() => props.rows[0].length)
+const width = computed(() => props.rows[0]?.length ?? 0)
 const height = computed(() => props.rows.length)
 
 const pixels = computed(() =>

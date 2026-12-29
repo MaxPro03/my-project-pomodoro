@@ -124,33 +124,48 @@
   <SettingsModal v-if="settingsOpen" @close="settingsOpen = false" />
 </template>
 
-<script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+<script setup lang="ts">
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { ORANGE, PALETTES, Orange3D, OrangeBasket, paletteForProgress } from '@/modules/Orange'
 import PixelButton from '@/common/ui/PixelButton.vue'
 import PixelSprite from '@/common/ui/PixelSprite.vue'
-import { sfx } from '@/common/utilities/sfx'
-import { ACTIVITIES, PHASES, useTimerStore } from '../store/timerStore'
+import { sfx, type SoundName } from '@/common/utilities/sfx'
+import { ACTIVITIES, PHASES, useTimerStore, type ActivityId, type PhaseId } from '../store/timerStore'
 import SettingsModal from './SettingsModal.vue'
 
-const ACCENTS = { focus: '#f7901e', short: '#38b764', long: '#41a6f6' }
-const PAGE_BG = { focus: '#1a1c2c', short: '#142420', long: '#141c2e' }
+const ACCENTS: Record<PhaseId, string> = { focus: '#f7901e', short: '#38b764', long: '#41a6f6' }
+const PAGE_BG: Record<PhaseId, string> = { focus: '#1a1c2c', short: '#142420', long: '#141c2e' }
 const SEGMENTS = 20
 const PARTICLE_COLORS = ['#f7901e', '#ffcd75', '#ffe0a0', '#3fa535', '#fff']
 
 const timer = useTimerStore()
 
-const bigOrange = ref(null)
-const basket = ref(null)
-const flyer = ref(null)
+interface Particle {
+  id: number
+  x: number
+  y: number
+  dx: number
+  dy: number
+  color: string
+}
+interface Floater {
+  id: number
+  x: number
+  y: number
+  text: string
+}
+
+const bigOrange = useTemplateRef<HTMLElement>('bigOrange')
+const basket = useTemplateRef<InstanceType<typeof OrangeBasket>>('basket')
+const flyer = useTemplateRef<HTMLElement>('flyer')
 
 const flying = ref(false)
 const jumping = ref(false)
 const shake = ref(false)
 const pending = ref(0)
-const particles = ref([])
-const floaters = ref([])
-const banner = ref(null)
+const particles = ref<Particle[]>([])
+const floaters = ref<Floater[]>([])
+const banner = ref<{ text: string; color: string } | null>(null)
 const settingsOpen = ref(false)
 
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -173,7 +188,7 @@ const orangePace = computed(() => (orangePose.value === timer.activity ? 1 + tim
 const orangeMood = computed(() => (jumping.value || flying.value ? 'happy' : timer.onBreak ? 'sleep' : 'open'))
 const hint = computed(() => `#${timer.round} · ${timer.message}`)
 
-const sound = (name) => !timer.muted && sfx[name]()
+const sound = (name: SoundName) => !timer.muted && sfx[name]()
 
 const toggle = () => {
   sound(timer.running ? 'pause' : 'blip')
@@ -183,11 +198,11 @@ const skip = () => {
   sound('blip')
   timer.skip()
 }
-const chooseActivity = (id) => {
+const chooseActivity = (id: ActivityId) => {
   sound('blip')
   timer.activity = id
 }
-const choosePhase = (id) => {
+const choosePhase = (id: PhaseId) => {
   sound('blip')
   timer.selectPhase(id)
 }
@@ -195,15 +210,15 @@ const clearOranges = () => {
   if (confirm('Clear today\'s oranges?')) timer.clearOranges()
 }
 
-const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
-const center = (el) => {
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+const center = (el: Element) => {
   const r = el.getBoundingClientRect()
   return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width }
 }
 
 let uid = 0
-function burst(x, y, count = 14) {
-  const items = Array.from({ length: count }, (_, i) => {
+function burst(x: number, y: number, count = 14) {
+  const items = Array.from({ length: count }, (_, i): Particle => {
     const angle = (i / count) * Math.PI * 2 + Math.random() * 0.4
     const dist = 30 + Math.random() * 40
     return {
@@ -212,7 +227,7 @@ function burst(x, y, count = 14) {
       y,
       dx: Math.round((Math.cos(angle) * dist) / 4) * 4, // snap to the pixel grid
       dy: Math.round((Math.sin(angle) * dist) / 4) * 4,
-      color: PARTICLE_COLORS[i % PARTICLE_COLORS.length],
+      color: PARTICLE_COLORS[i % PARTICLE_COLORS.length]!,
     }
   })
   particles.value.push(...items)
@@ -222,13 +237,13 @@ function burst(x, y, count = 14) {
   }, 700)
 }
 
-function float(x, y, text) {
-  const item = { id: uid++, x, y, text }
+function float(x: number, y: number, text: string) {
+  const item: Floater = { id: uid++, x, y, text }
   floaters.value.push(item)
   setTimeout(() => (floaters.value = floaters.value.filter((f) => f !== item)), 1000)
 }
 
-async function showBanner(text, color, ms = 1600) {
+async function showBanner(text: string, color: string, ms = 1600) {
   banner.value = { text, color }
   await wait(ms)
   banner.value = null
@@ -273,7 +288,7 @@ async function playHarvest() {
 
   if (target) {
     const { x, y } = center(target)
-    basket.value.pop(index)
+    basket.value?.pop(index)
     burst(x, y)
     float(x, y - 30, '+1 🍊')
   }
@@ -304,8 +319,8 @@ watch(
   { immediate: true }
 )
 
-const onKey = (e) => {
-  if (settingsOpen.value || e.code !== 'Space' || e.target.closest('button, input, textarea')) return
+const onKey = (e: KeyboardEvent) => {
+  if (settingsOpen.value || e.code !== 'Space' || (e.target as Element | null)?.closest('button, input, textarea')) return
   e.preventDefault()
   toggle()
 }

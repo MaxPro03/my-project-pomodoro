@@ -4,8 +4,8 @@
   </button>
 </template>
 
-<script setup>
-defineProps({ color: { type: String, default: '#f7901e' } })
+<script setup lang="ts">
+withDefaults(defineProps<{ color?: string }>(), { color: '#f7901e' })
 </script>
 
 <style scoped>

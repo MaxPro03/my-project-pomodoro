@@ -44,7 +44,7 @@ model TimerState {
 // one finished (or skipped) phase, the source for all statistics
 model Session {
   id        String   @id @default(cuid())
-  clientId  String   @unique // idempotency key sent by the client
+  clientId  String // idempotency key sent by the client, unique per user
   userId    String
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   phase     Phase
@@ -54,5 +54,6 @@ model Session {
   day       String // user's local YYYY-MM-DD
   createdAt DateTime @default(now())
 
+  @@unique([userId, clientId])
   @@index([userId, day])
 }

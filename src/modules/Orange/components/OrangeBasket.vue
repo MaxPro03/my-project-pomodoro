@@ -9,7 +9,7 @@
       <div
         v-for="slot in perCrate"
         :key="slot"
-        :ref="(el) => (slots[(crate - 1) * perCrate + slot - 1] = el)"
+        :ref="(el) => (slots[(crate - 1) * perCrate + slot - 1] = (el as HTMLElement | null) ?? undefined)"
         class="slot"
         :class="{ 'slot-pop': (crate - 1) * perCrate + slot - 1 === popped }">
         <PixelSprite :rows="ORANGE" :palette="isFilled(crate, slot) ? PALETTES.ripe : PALETTES.ghost" :px="3" />
@@ -18,19 +18,22 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import PixelSprite from '@/common/ui/PixelSprite.vue'
 import { ORANGE, PALETTES } from '../sprites'
 
-const props = defineProps({
-  count: { type: Number, required: true },
-  perCrate: { type: Number, default: 4 },
-  // oranges still flying towards the basket, their slots stay empty until they land
-  pending: { type: Number, default: 0 },
-})
+const props = withDefaults(
+  defineProps<{
+    count: number
+    perCrate?: number
+    // oranges still flying towards the basket, their slots stay empty until they land
+    pending?: number
+  }>(),
+  { perCrate: 4, pending: 0 }
+)
 
-const slots = [] // plain array: filled by template refs, must not trigger re-renders
+const slots: (HTMLElement | undefined)[] = [] // plain array: filled by template refs, must not trigger re-renders
 const popped = ref(-1)
 const poppedCrate = ref(-1)
 
@@ -39,14 +42,14 @@ const visible = computed(() => props.count - props.pending)
 const crates = computed(() => Math.floor(props.count / props.perCrate) + 1)
 
 // keep the newest crate in view
-const row = ref(null)
+const row = ref<HTMLElement | null>(null)
 const scrollToEnd = () => nextTick(() => row.value && (row.value.scrollLeft = row.value.scrollWidth))
 onMounted(scrollToEnd)
 watch(crates, scrollToEnd)
 
-const isFilled = (crate, slot) => (crate - 1) * props.perCrate + slot - 1 < visible.value
+const isFilled = (crate: number, slot: number) => (crate - 1) * props.perCrate + slot - 1 < visible.value
 
-const pop = (index) => {
+const pop = (index: number) => {
   popped.value = -1
   poppedCrate.value = -1
   requestAnimationFrame(() => {
@@ -59,7 +62,7 @@ const pop = (index) => {
   }, 700)
 }
 
-defineExpose({ slotEl: (index) => slots[index], pop })
+defineExpose({ slotEl: (index: number) => slots[index], pop })
 </script>
 
 <style scoped>

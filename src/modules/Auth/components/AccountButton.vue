@@ -2,7 +2,7 @@
   <button
     class="account text-sm"
     :class="{ 'logged-in': auth.isLoggedIn }"
-    :aria-label="auth.isLoggedIn ? `Account: ${auth.user.name}` : 'Log in'"
+    :aria-label="auth.user ? `Account: ${auth.user.name}` : 'Log in'"
     @click="open = true">
     {{ auth.isLoggedIn ? initial : '👤' }}
   </button>
@@ -14,7 +14,7 @@
           ✕
         </button>
 
-        <section v-if="auth.isLoggedIn" class="panel flex flex-col gap-4 p-5 text-white">
+        <section v-if="auth.user" class="panel flex flex-col gap-4 p-5 text-white">
           <h2 class="tracking-widest text-orange-400">ACCOUNT</h2>
           <div class="text-sm">
             <p>{{ auth.user.name }}</p>
@@ -30,7 +30,7 @@
   </Teleport>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import PixelButton from '@/common/ui/PixelButton.vue'
 import { useAuthStore } from '../store/authStore'
@@ -39,7 +39,7 @@ import AuthForm from './AuthForm.vue'
 const auth = useAuthStore()
 const open = ref(false)
 
-const initial = computed(() => auth.user.name.trim().charAt(0).toUpperCase() || '?')
+const initial = computed(() => auth.user?.name.trim().charAt(0).toUpperCase() || '?')
 
 const close = () => (open.value = false)
 
@@ -48,7 +48,7 @@ async function logout() {
   close()
 }
 
-const onKey = (e) => e.key === 'Escape' && close()
+const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close()
 
 onMounted(() => {
   window.addEventListener('keydown', onKey)

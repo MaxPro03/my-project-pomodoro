@@ -8,6 +8,6 @@ Registration, login and the current user.
 - `AuthForm` — pixel login / sign up form with "Continue with Google"
 
 The session is an httpOnly cookie set by the server, so there is no token on the client; `restore()` reads
-`GET /api/_auth/session` on start (from `app/integrations/backend.client.js`).
+`GET /api/_auth/session` on start (from `app/integrations/backend.client.ts`).
 Google login is a plain link to `GET /api/auth/google` (server redirects to Google and back to `/`).
 Backend endpoints: `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/logout`, `GET|PATCH /api/users/me`.

@@ -6,7 +6,7 @@
   </PomodoroScreen>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { AccountButton } from '@/modules/Auth'
 import { PomodoroScreen } from '@/modules/Pomodoro'
 </script>

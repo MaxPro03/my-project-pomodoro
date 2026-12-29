@@ -13,7 +13,7 @@ api/                 routes (app layer: wires domains with prisma and the sessio
   sessions.post        POST /api/sessions
   stats/summary.get    GET /api/stats/summary?from=&to=
 app/integrations/    prisma (client singleton), auth (requireUserId)
-domains/             one per domain, public API in index.js: Auth, Users, Timer, Stats (service + zod schemas)
+domains/             one per domain, public API in index.ts: Auth, Users, Timer, Stats (service + zod schemas)
 common/utilities/    days, validate
 ```
 
@@ -32,6 +32,6 @@ Domains live in `domains/`, not `modules/`: Nitro loads everything in `server/mo
 - **Validation**: zod schemas per domain; a bad body or query answers 400 with a readable `message`.
 - **Timer sync**: the client sends its whole `snapshot()` with `updatedAt` (client ms). A save older than the stored one
   gets `409 { message, state }` and the client applies the newer state.
-- **Stats**: every finished or skipped phase is a `Session` with a client-generated `clientId` (retries are safe).
+- **Stats**: every finished or skipped phase is a `Session` with a client-generated `clientId`, unique per user: `<phase>:<endedAt>`, so retries and the same phase finished on two synced devices are stored once.
   `day` is the user's local date from the client, so per-day stats need no timezone math on the server.
   An orange = a completed focus session.

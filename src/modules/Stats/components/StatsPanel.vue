@@ -19,16 +19,16 @@
   </section>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { computed, onMounted } from 'vue'
 import { useStatsStore } from '../store/statsStore'
 
 const stats = useStatsStore()
 const summary = computed(() => stats.summary)
-const hours = computed(() => (summary.value.focusMinutes / 60).toFixed(1))
-const maxOranges = computed(() => Math.max(1, ...summary.value.days.map((d) => d.oranges)))
+const hours = computed(() => ((summary.value?.focusMinutes ?? 0) / 60).toFixed(1))
+const maxOranges = computed(() => Math.max(1, ...(summary.value?.days ?? []).map((d) => d.oranges)))
 // snap to 8px steps for the blocky look
-const barHeight = (oranges) => `${Math.round(((oranges / maxOranges.value) * 80) / 8) * 8}px`
+const barHeight = (oranges: number) => `${Math.round(((oranges / maxOranges.value) * 80) / 8) * 8}px`
 
 onMounted(() => stats.loadSummary())
 </script>

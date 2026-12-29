@@ -42,13 +42,13 @@
   </form>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { reactive, ref } from 'vue'
 import PixelButton from '@/common/ui/PixelButton.vue'
 import { GOOGLE_LOGIN_URL } from '../api/authApi'
 import { useAuthStore } from '../store/authStore'
 
-const emit = defineEmits(['success'])
+const emit = defineEmits<{ success: [] }>()
 const auth = useAuthStore()
 
 const mode = ref('login')

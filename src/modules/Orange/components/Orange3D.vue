@@ -10,19 +10,29 @@
     @pointercancel="onPointerUp" />
 </template>
 
-<script setup>
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+<script setup lang="ts">
+import { onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
 import * as THREE from 'three'
+import type { Palette } from '../sprites'
 
-const props = defineProps({
-  // same palette keys as the pixel sprite, see ../sprites.js
-  palette: { type: Object, required: true },
-  pose: { type: String, default: 'stand' }, // stand | run | computer | read | work | sit | cheer | lie
-  expression: { type: String, default: 'open' }, // open | sleep | happy
-  pace: { type: Number, default: 1 }, // animation speed multiplier, e.g. run faster as the timer runs out
-  // css size is set by the parent, this only sets the render resolution (times devicePixelRatio)
-  size: { type: Number, default: 168 },
-})
+export type OrangePose = 'stand' | 'run' | 'computer' | 'read' | 'work' | 'sit' | 'cheer' | 'lie'
+export type OrangeExpression = 'open' | 'sleep' | 'happy'
+
+const props = withDefaults(
+  defineProps<{
+    palette: Palette // same palette keys as the pixel sprite, see ../sprites.ts
+    pose?: OrangePose
+    expression?: OrangeExpression
+    pace?: number // animation speed multiplier, e.g. run faster as the timer runs out
+    // css size is set by the parent, this only sets the render resolution (times devicePixelRatio)
+    size?: number
+  }>(),
+  { pose: 'stand', expression: 'open', pace: 1, size: 168 }
+)
+
+type Vec3 = [x: number, y: number, z: number]
+type Voxel = [x: number, y: number, z: number, key: string] // key: a palette or GEAR_COLORS letter
+type FacePoint = [x: number, y: number, key?: string]
 
 const STEP = 1000 / 12 // easing and fling speeds below are tuned per 12 fps step, scaled to the real frame time
 const BLINK_MS = 160
@@ -33,19 +43,19 @@ const DRAG_SPEED = 0.02 // radians per dragged css pixel
 const MAX_FLING = 0.6 // radians per frame
 
 // face drawn on the front of the body, as [x, y] of the voxel column facing the camera
-const EYES = {
+const EYES: Record<'open' | 'closed' | 'happy', FacePoint[]> = {
   // 2x2 eyes with a white sparkle in the top left corner
   open: [[-3, 3, 'h'], [-2, 3, 'e'], [-3, 2, 'e'], [-2, 2, 'e'], [2, 3, 'h'], [3, 3, 'e'], [2, 2, 'e'], [3, 2, 'e']],
   closed: [[-3, 2, 'e'], [-2, 2, 'e'], [2, 2, 'e'], [3, 2, 'e']],
   happy: [[-4, 2, 'e'], [-3, 3, 'e'], [-2, 2, 'e'], [2, 2, 'e'], [3, 3, 'e'], [4, 2, 'e']], // ^ ^
 }
-const MOUTHS = {
+const MOUTHS: Record<'smile' | 'small' | 'grin', FacePoint[]> = {
   smile: [[-1, 1], [0, 0], [1, 1]],
   small: [[0, 0]],
   grin: [[-1, 1], [0, 1], [1, 1], [0, 0]],
 }
-const CHEEKS = [[-5, 1], [-4, 1], [-5, 0], [-4, 0], [4, 1], [5, 1], [4, 0], [5, 0]]
-const EXPRESSIONS = {
+const CHEEKS: FacePoint[] = [[-5, 1], [-4, 1], [-5, 0], [-4, 0], [4, 1], [5, 1], [4, 0], [5, 0]]
+const EXPRESSIONS: Record<OrangeExpression, { eyes: keyof typeof EYES; mouth: keyof typeof MOUTHS }> = {
   open: { eyes: 'open', mouth: 'smile' },
   sleep: { eyes: 'closed', mouth: 'small' },
   happy: { eyes: 'happy', mouth: 'grin' },
@@ -57,7 +67,8 @@ const EXPRESSIONS = {
 // leg: forward kick, legSwing: forward/back leg swing, armSwing: sideways arm wobble,
 // bounce: hop on every step, lean: forward tilt, turn: yaw towards a 3/4 view, speed: ms per cycle radian
 const POSE = { arm: 0, armSwing: 0, armRun: 0, reach: 0, pitch: 0, leg: 0, legSwing: 0, bounce: 0, lean: 0, turn: 0, sway: 0, speed: 1000, sit: 0, lie: 0 }
-const POSES = {
+type PoseValues = typeof POSE
+const POSES: Record<OrangePose, PoseValues> = {
   stand: { ...POSE, arm: 0.25, armSwing: 0.06, sway: 0.25, speed: 1400 },
   run: { ...POSE, arm: 0.35, armRun: 1, legSwing: 0.9, bounce: 0.8, lean: 0.2, turn: 0.5, sway: 0.05, speed: 260 },
   // typing on a laptop on the lap, peeking over the lid
@@ -71,7 +82,7 @@ const POSES = {
 }
 
 // props the orange holds in some poses; colors that are not in the orange palette
-const GEAR_COLORS = {
+const GEAR_COLORS: Record<string, string> = {
   P: '#a7b0c8', // laptop shell
   K: '#3a3f55', // keys
   S: '#7fd8ff', // glowing screen
@@ -80,11 +91,11 @@ const GEAR_COLORS = {
   W: '#fff4e0', // pages
 }
 
-const canvas = ref(null)
+const canvas = useTemplateRef<HTMLCanvasElement>('canvas')
 const dragging = ref(false)
 
 // deterministic noise so the peel dimples don't change between rebuilds
-const hash = (x, y, z) => {
+const hash = (x: number, y: number, z: number) => {
   const n = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453
   return n - Math.floor(n)
 }
@@ -94,7 +105,7 @@ const hash = (x, y, z) => {
 const AO = [0.7, 0.82, 0.92, 1] // corner brightness by number of free neighbours
 const JITTER = 0.06 // per-voxel brightness variation
 // normal, then two tangents with u x v = normal so quads wind counter-clockwise
-const FACES = [
+const FACES: [normal: Vec3, u: Vec3, v: Vec3][] = [
   [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
   [[-1, 0, 0], [0, 0, 1], [0, 1, 0]],
   [[0, 1, 0], [0, 0, 1], [1, 0, 0]],
@@ -102,16 +113,16 @@ const FACES = [
   [[0, 0, 1], [1, 0, 0], [0, 1, 0]],
   [[0, 0, -1], [0, 1, 0], [1, 0, 0]],
 ]
-const CORNERS = [[-1, -1], [1, -1], [1, 1], [-1, 1]]
+const CORNERS: [number, number][] = [[-1, -1], [1, -1], [1, 1], [-1, 1]]
 
-function voxelGeometry(voxels) {
+function voxelGeometry(voxels: Voxel[]) {
   const solid = new Set(voxels.map(([x, y, z]) => `${x},${y},${z}`))
-  const has = (x, y, z) => solid.has(`${x},${y},${z}`)
-  const positions = []
-  const normals = []
-  const index = []
-  const owner = [] // voxel index per vertex, for repainting
-  const shade = [] // ao * jitter per vertex
+  const has = (x: number, y: number, z: number) => solid.has(`${x},${y},${z}`)
+  const positions: number[] = []
+  const normals: number[] = []
+  const index: number[] = []
+  const owner: number[] = [] // voxel index per vertex, for repainting
+  const shade: number[] = [] // ao * jitter per vertex
   voxels.forEach(([x, y, z], i) => {
     const tint = 1 - JITTER + hash(x + 0.5, y, z) * JITTER * 2
     for (const [n, u, v] of FACES) {
@@ -122,7 +133,7 @@ function voxelGeometry(voxels) {
         const side1 = has(nx + su * u[0], ny + su * u[1], nz + su * u[2])
         const side2 = has(nx + sv * v[0], ny + sv * v[1], nz + sv * v[2])
         const corner = has(nx + su * u[0] + sv * v[0], ny + su * u[1] + sv * v[1], nz + su * u[2] + sv * v[2])
-        const level = side1 && side2 ? 0 : 3 - side1 - side2 - corner
+        const level = side1 && side2 ? 0 : 3 - Number(side1) - Number(side2) - Number(corner)
         positions.push(
           x + (n[0] + su * u[0] + sv * v[0]) / 2,
           y + (n[1] + su * u[1] + sv * v[1]) / 2,
@@ -130,11 +141,11 @@ function voxelGeometry(voxels) {
         )
         normals.push(...n)
         owner.push(i)
-        shade.push(AO[level] * tint)
+        shade.push(AO[level]! * tint)
         return level
       })
       // split the quad along the brighter diagonal so the occlusion gradient stays symmetric
-      if (ao[0] + ao[2] > ao[1] + ao[3]) index.push(base, base + 1, base + 2, base, base + 2, base + 3)
+      if (ao[0]! + ao[2]! > ao[1]! + ao[3]!) index.push(base, base + 1, base + 2, base, base + 2, base + 3)
       else index.push(base + 1, base + 2, base + 3, base + 1, base + 3, base)
     }
   })
@@ -148,14 +159,14 @@ function voxelGeometry(voxels) {
 
 // hollow voxel sphere plus stem and leaf, each voxel tagged with a palette key
 function bodyVoxels() {
-  const voxels = []
+  const voxels: Voxel[] = []
   // the front is cut flat so the face sits on a clean plane instead of a stepped bulge
-  const inside = (x, y, z) => z <= RADIUS - 2 && x * x + (y * 1.1) ** 2 + z * z <= (RADIUS + 0.4) ** 2
+  const inside = (x: number, y: number, z: number) => z <= RADIUS - 2 && x * x + (y * 1.1) ** 2 + z * z <= (RADIUS + 0.4) ** 2
   for (let x = -RADIUS; x <= RADIUS; x++) {
     for (let y = -RADIUS; y <= RADIUS; y++) {
       for (let z = -RADIUS; z <= RADIUS; z++) {
         if (!inside(x, y, z)) continue
-        const surface = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]].some(
+        const surface = ([[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]] as Vec3[]).some(
           ([dx, dy, dz]) => !inside(x + dx, y + dy, z + dz)
         )
         if (!surface) continue
@@ -169,66 +180,86 @@ function bodyVoxels() {
   }
   const top = Math.floor(RADIUS / 1.1)
   voxels.push([0, top + 1, 0, 'b'], [0, top + 2, 0, 'b'])
-  for (const [x, y, z] of [[1, top + 2, 0], [2, top + 2, 0], [2, top + 3, 0], [3, top + 3, 0], [1, top + 2, 1], [2, top + 2, 1]]) {
+  for (const [x, y, z] of [[1, top + 2, 0], [2, top + 2, 0], [2, top + 3, 0], [3, top + 3, 0], [1, top + 2, 1], [2, top + 2, 1]] as Vec3[]) {
     voxels.push([x, y, z, 'L'])
   }
   return voxels
 }
 
 // thin arm hanging down and out from the shoulder, ending in a round glove
-const armVoxels = (s) => [
+const armVoxels = (s: number): Voxel[] => [
   [s, 0, 0, 'l'],
   [s * 2, -1, 0, 'l'],
-  ...[3, 4].flatMap((x) => [-2, -3].flatMap((y) => [0, 1].map((z) => [s * x, y, z, 'g']))),
+  ...[3, 4].flatMap((x) => [-2, -3].flatMap((y) => [0, 1].map((z): Voxel => [s * x, y, z, 'g']))),
 ]
 
-const range = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => from + i)
-const grid = (xs, ys, zs, key) => xs.flatMap((x) => ys.flatMap((y) => zs.map((z) => [x, y, z, key])))
+const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i)
+const grid = (xs: number[], ys: number[], zs: number[], key: string) =>
+  xs.flatMap((x) => ys.flatMap((y) => zs.map((z): Voxel => [x, y, z, key])))
 
 // laptop on the lap: base with a keyboard, and the lid hinged at the far edge, logo facing the camera
-const laptopBase = () => [
+const laptopBase = (): Voxel[] => [
   ...grid(range(-4, 4), [-5], [3, 7], 'P'),
   ...grid([-4, 4], [-5], range(4, 6), 'P'),
   ...grid(range(-3, 3), [-5], range(4, 6), 'K'),
 ]
-const laptopLid = () => [
+const laptopLid = (): Voxel[] => [
   ...grid(range(-4, 4), range(0, 4), [0], 'S'),
-  ...grid(range(-4, 4), range(0, 4), [1], 'P').map((v) => (Math.abs(v[0]) + Math.abs(v[1] - 2) <= 1 ? [v[0], v[1], 1, 'O'] : v)),
+  ...grid(range(-4, 4), range(0, 4), [1], 'P').map((v): Voxel => (Math.abs(v[0]) + Math.abs(v[1] - 2) <= 1 ? [v[0], v[1], 1, 'O'] : v)),
 ]
 // one half of an open book: pages towards the orange, cover towards the camera
-const bookHalf = (s) => [...grid(range(1, 4).map((x) => x * s), range(-2, 2), [0], 'W'), ...grid(range(1, 4).map((x) => x * s), range(-2, 2), [1], 'R')]
+const bookHalf = (s: number): Voxel[] => [...grid(range(1, 4).map((x) => x * s), range(-2, 2), [0], 'W'), ...grid(range(1, 4).map((x) => x * s), range(-2, 2), [1], 'R')]
 
 // short leg with a chunky shoe pointing forward
-const legVoxels = (s) => [
+const legVoxels = (s: number): Voxel[] => [
   [0, -1, 0, 'l'],
   [0, -2, 0, 'l'],
-  ...[0, s].flatMap((x) => [0, 1, 2].map((z) => [x, -3, z, 'f'])),
+  ...[0, s].flatMap((x) => [0, 1, 2].map((z): Voxel => [x, -3, z, 'f'])),
 ]
 
-let renderer, scene, camera, root, frame
+type VoxelMesh = THREE.Mesh<THREE.BufferGeometry, THREE.Material>
+interface Part {
+  mesh: VoxelMesh
+  voxels: Voxel[]
+  owner: number[]
+  shade: number[]
+}
+
+// set up in onMounted, before the first frame
+let renderer!: THREE.WebGLRenderer
+let scene!: THREE.Scene
+let camera!: THREE.PerspectiveCamera
+let root!: THREE.Group
+let frame = 0
 let lastFrame = 0
-let parts = [] // { mesh, voxels, owner, shade } for repainting
-let body, front, armL, armR, legL, legR, shadow
-let gear = {} // pose name -> prop group shown only in that pose
+const parts: Part[] = [] // for repainting
+let body: VoxelMesh | undefined
+let front = new Map<string, number>() // "x,y" -> index of the voxel facing the camera
+let armL!: THREE.Group
+let armR!: THREE.Group
+let legL!: THREE.Group
+let legR!: THREE.Group
+let shadow!: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>
+let gear: Partial<Record<OrangePose, THREE.Group>> = {} // prop group shown only in that pose
 let blinkUntil = 0
 let nextBlink = 0
-let pointer = null
+let pointer: { x: number; y: number; t: number } | null = null
 let fling = 0 // spin left over after a drag, decays every frame
 let cycle = 0 // accumulated animation phase, so changing speed or pace never makes the limbs jump
-const cur = { ...POSES.stand }
+const cur: PoseValues = { ...POSES.stand }
 
 const material = new THREE.MeshLambertMaterial({ vertexColors: true })
 
-function voxelMesh(voxels, parent) {
+function voxelMesh(voxels: Voxel[], parent: THREE.Object3D): VoxelMesh {
   const { geometry, owner, shade } = voxelGeometry(voxels)
-  const mesh = new THREE.Mesh(geometry, material)
+  const mesh: VoxelMesh = new THREE.Mesh(geometry, material)
   mesh.castShadow = true // only the ground receives, self-shadowing speckles the stepped sphere
   parent.add(mesh)
   parts.push({ mesh, voxels, owner, shade })
   return mesh
 }
 
-function limb(voxels, x, y) {
+function limb(voxels: Voxel[], x: number, y: number) {
   const pivot = new THREE.Group()
   pivot.position.set(x, y, 0)
   voxelMesh(voxels, pivot)
@@ -238,8 +269,13 @@ function limb(voxels, x, y) {
 
 function paint() {
   const { eyes, mouth } = EXPRESSIONS[props.expression] ?? EXPRESSIONS.open
-  const face = new Map()
-  const draw = (points, key) => points.forEach(([x, y, k]) => face.set(front.get(`${x},${y}`), k ?? key))
+  const face = new Map<number, string>() // voxel index -> palette key
+  const draw = (points: FacePoint[], key?: string) =>
+    points.forEach(([x, y, k]) => {
+      const i = front.get(`${x},${y}`)
+      const color = k ?? key
+      if (i !== undefined && color) face.set(i, color)
+    })
   draw(CHEEKS, 'c')
   draw(EYES[blinkUntil ? 'closed' : eyes])
   draw(MOUTHS[mouth], 'm')
@@ -251,26 +287,26 @@ function paint() {
       const k = faceKeys?.get(i) ?? key
       return new THREE.Color(props.palette[k] ?? GEAR_COLORS[k])
     })
-    const attr = mesh.geometry.attributes.color
+    const attr = mesh.geometry.attributes.color as THREE.BufferAttribute
     owner.forEach((i, v) => {
-      color.copy(colors[i]).multiplyScalar(shade[v])
+      color.copy(colors[i]!).multiplyScalar(shade[v]!)
       attr.setXYZ(v, color.r, color.g, color.b)
     })
     attr.needsUpdate = true
   }
 }
 
-const clamp = (v, min, max) => Math.min(max, Math.max(min, v))
-const wrapAngle = (a) => a - Math.PI * 2 * Math.round(a / (Math.PI * 2))
+const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v))
+const wrapAngle = (a: number) => a - Math.PI * 2 * Math.round(a / (Math.PI * 2))
 
-function onPointerDown(e) {
+function onPointerDown(e: PointerEvent) {
   pointer = { x: e.clientX, y: e.clientY, t: e.timeStamp }
   fling = 0
   dragging.value = true
-  canvas.value.setPointerCapture(e.pointerId)
+  canvas.value?.setPointerCapture(e.pointerId)
 }
 
-function onPointerMove(e) {
+function onPointerMove(e: PointerEvent) {
   if (!pointer) return
   const dy = (e.clientX - pointer.x) * DRAG_SPEED
   const dx = (e.clientY - pointer.y) * DRAG_SPEED
@@ -288,7 +324,7 @@ function onPointerUp() {
 }
 
 // blink every few seconds while awake
-function blink(time) {
+function blink(time: number) {
   if (blinkUntil && time >= blinkUntil) {
     blinkUntil = 0
     paint()
@@ -299,11 +335,11 @@ function blink(time) {
   paint()
 }
 
-function animate(time, steps) {
+function animate(time: number, steps: number) {
   // frame-rate independent version of "move k of the way there every step"
-  const ease = (k) => 1 - (1 - k) ** steps
+  const ease = (k: number) => 1 - (1 - k) ** steps
   const target = POSES[props.pose] ?? POSES.stand
-  for (const key in target) cur[key] += (target[key] - cur[key]) * ease(0.35)
+  for (const key of Object.keys(target) as (keyof PoseValues)[]) cur[key] += (target[key] - cur[key]) * ease(0.35)
 
   cycle += (steps * STEP * props.pace) / cur.speed
   const wave = Math.sin(cycle * 2)
@@ -317,14 +353,14 @@ function animate(time, steps) {
   legR.rotation.x = cur.leg - wave * cur.legSwing
   // arms are tucked in while lying down, they only stick out awkwardly
   armL.visible = armR.visible = cur.lie < 0.5
-  for (const pose in gear) gear[pose].visible = props.pose === pose
+  for (const [pose, group] of Object.entries(gear)) group.visible = props.pose === pose
 
   // sitting drops the body onto the ground, lying leans it back onto its side
   root.rotation.z = cur.lie * 1.25
   // highest when the legs pass each other, back on the ground at full stride
   const hop = Math.abs(Math.cos(cycle * 2)) * cur.bounce
   root.position.set(cur.lie * -1, cur.sit * -2.6 + cur.lie * -2.2 + hop, 0)
-  body.scale.setScalar(1 + Math.sin(time / 700) * 0.03 * cur.lie) // sleepy breathing
+  body?.scale.setScalar(1 + Math.sin(time / 700) * 0.03 * cur.lie) // sleepy breathing
   shadow.scale.set(13 + cur.lie * 9 - hop * 2, 7 - hop, 1)
 
   root.rotation.y += fling * steps
@@ -337,7 +373,7 @@ function animate(time, steps) {
   root.rotation.x += (TILT + cur.lean - root.rotation.x) * ease(0.3)
 }
 
-function loop(time) {
+function loop(time: number) {
   frame = requestAnimationFrame(loop)
   const steps = Math.min(time - (lastFrame || time), 250) / STEP
   lastFrame = time
@@ -353,7 +389,7 @@ function loop(time) {
 function blobTexture() {
   const c = document.createElement('canvas')
   c.width = c.height = 64
-  const ctx = c.getContext('2d')
+  const ctx = c.getContext('2d')!
   const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32)
   g.addColorStop(0, 'rgba(0,0,0,0.45)')
   g.addColorStop(1, 'rgba(0,0,0,0)')
@@ -363,7 +399,7 @@ function blobTexture() {
 }
 
 onMounted(() => {
-  renderer = new THREE.WebGLRenderer({ canvas: canvas.value, alpha: true, antialias: true })
+  renderer = new THREE.WebGLRenderer({ canvas: canvas.value!, alpha: true, antialias: true })
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
   renderer.setSize(props.size, props.size, false)
   renderer.setClearColor(0x000000, 0)
@@ -414,7 +450,8 @@ onMounted(() => {
   front = new Map()
   voxels.forEach(([x, y, z], i) => {
     const key = `${x},${y}`
-    if (!front.has(key) || z > voxels[front.get(key)][2]) front.set(key, i)
+    const current = front.get(key)
+    if (current === undefined || z > voxels[current]![2]) front.set(key, i)
   })
   armL = limb(armVoxels(-1), -RADIUS, -1)
   armR = limb(armVoxels(1), RADIUS, -1)
@@ -448,7 +485,7 @@ watch([() => props.palette, () => props.expression], () => body && paint())
 onBeforeUnmount(() => {
   cancelAnimationFrame(frame)
   parts.forEach(({ mesh }) => mesh.geometry.dispose())
-  scene.userData.disposables.forEach((d) => d.dispose())
+  scene.userData.disposables.forEach((d: { dispose: () => void }) => d.dispose())
   material.dispose()
   shadow.geometry.dispose()
   shadow.material.dispose()

@@ -23,11 +23,11 @@
 
         <label class="row">
           Auto start breaks
-          <input type="checkbox" class="toggle" :checked="timer.settings.autoBreaks" @change="set('autoBreaks', $event.target.checked)" />
+          <input type="checkbox" class="toggle" :checked="timer.settings.autoBreaks" @change="set('autoBreaks', ($event.target as HTMLInputElement).checked)" />
         </label>
         <label class="row">
           Auto start focus
-          <input type="checkbox" class="toggle" :checked="timer.settings.autoFocus" @change="set('autoFocus', $event.target.checked)" />
+          <input type="checkbox" class="toggle" :checked="timer.settings.autoFocus" @change="set('autoFocus', ($event.target as HTMLInputElement).checked)" />
         </label>
         <label class="row">
           Big rest interval
@@ -48,30 +48,33 @@
   </Teleport>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { onBeforeUnmount, onMounted } from 'vue'
-import { useTimerStore } from '../store/timerStore'
+import { useTimerStore, type TimerSettings } from '../store/timerStore'
 import PixelButton from '@/common/ui/PixelButton.vue'
 
-const emit = defineEmits(['close'])
+const emit = defineEmits<{ close: [] }>()
 const timer = useTimerStore()
 
-const DURATIONS = [
+type NumberSetting = 'focus' | 'short' | 'long' | 'longInterval'
+
+const DURATIONS: { key: NumberSetting; label: string }[] = [
   { key: 'focus', label: 'Focus' },
   { key: 'short', label: 'Break' },
   { key: 'long', label: 'Rest' },
 ]
 
-const set = (key, value) => timer.updateSettings({ [key]: value })
+const set = <K extends keyof TimerSettings>(key: K, value: TimerSettings[K]) => timer.updateSettings({ [key]: value })
 
-const setNumber = (key, event, min, max) => {
-  const value = Math.round(Number(event.target.value))
+const setNumber = (key: NumberSetting, event: Event, min: number, max: number) => {
+  const input = event.target as HTMLInputElement
+  const value = Math.round(Number(input.value))
   const clamped = Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : timer.settings[key]
-  event.target.value = clamped
+  input.value = String(clamped)
   set(key, clamped)
 }
 
-const onKey = (e) => e.key === 'Escape' && emit('close')
+const onKey = (e: KeyboardEvent) => e.key === 'Escape' && emit('close')
 onMounted(() => window.addEventListener('keydown', onKey))
 onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 </script>
