@@ -2,7 +2,7 @@
 export type Palette = Record<string, string>
 
 // 14x14 pixel orange. k outline, o body, w highlight, d shadow, b stem, L leaf,
-// e eyes, c cheeks, m mouth, l arms and legs, g gloves, f shoes
+// e eyes, c cheeks, m mouth, l arms and legs, g gloves, f shoes; h is the eye sparkle of the big 2D orange
 export const ORANGE: string[] = [
   '......b.LL....',
   '......bLLL....',

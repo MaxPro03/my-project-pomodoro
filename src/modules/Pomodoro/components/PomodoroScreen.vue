@@ -52,7 +52,7 @@
       </div>
       <div class="flex min-h-0 w-full flex-1 items-center justify-center">
         <div ref="bigOrange" class="orange-box relative" :class="{ jump: jumping }">
-          <Orange3D
+          <Orange2D
             class="h-full w-full"
             :palette="bigPalette"
             :pose="orangePose"
@@ -126,7 +126,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
-import { ORANGE, PALETTES, Orange3D, OrangeBasket, paletteForProgress } from '@/modules/Orange'
+import { ORANGE, PALETTES, Orange2D, OrangeBasket, paletteForProgress } from '@/modules/Orange'
 import PixelButton from '@/common/ui/PixelButton.vue'
 import PixelSprite from '@/common/ui/PixelSprite.vue'
 import { sfx, type SoundName } from '@/common/utilities/sfx'
@@ -422,8 +422,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 
 .orange-box {
   height: 100%;
-  max-height: 168px;
-  aspect-ratio: 1;
+  max-height: 192px;
+  aspect-ratio: 4 / 3;
 }
 .clock {
   font-size: clamp(2rem, 7dvh, 3rem);

@@ -30,7 +30,7 @@ export const PHASES: Record<PhaseId, { id: PhaseId; title: string; icon: string;
   long: { id: 'long', title: 'REST', icon: '😴', message: 'Time for a break!' },
 }
 
-// what you are busy with during focus; the orange acts it out (ids are Orange3D poses)
+// what you are busy with during focus; the orange acts it out (ids are Orange2D poses)
 export const ACTIVITIES: Record<ActivityId, { id: ActivityId; title: string; icon: string }> = {
   run: { id: 'run', title: 'Sport', icon: '🏃' },
   computer: { id: 'computer', title: 'Computer', icon: '💻' },
