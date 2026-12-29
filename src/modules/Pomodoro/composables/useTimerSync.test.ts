@@ -33,6 +33,9 @@ const saveLocal = (state: Partial<TimerState>) => localStorage.setItem(STORAGE_K
 
 // lets the pull resolve, the watchers run and the debounced push fire
 const settle = () => vi.advanceTimersByTimeAsync(2_000)
+const POLL_INTERVAL = 15_000
+const setVisibility = (state: DocumentVisibilityState) =>
+  Object.defineProperty(document, 'visibilityState', { value: state, configurable: true })
 
 describe('useTimerSync', () => {
   let userId: Ref<string | null>
@@ -45,7 +48,10 @@ describe('useTimerSync', () => {
     saveTimerState.mockReset().mockImplementation(async (state) => state)
     userId = ref(null)
   })
-  afterEach(() => vi.useRealTimers())
+  afterEach(() => {
+    vi.useRealTimers()
+    setVisibility('visible')
+  })
 
   const start = () => {
     useTimerSync({ userId: () => userId.value })
@@ -139,5 +145,59 @@ describe('useTimerSync', () => {
     await settle()
 
     expect(timer.oranges).toBe(9)
+  })
+
+  describe('polling', () => {
+    // logged in and synced, with nothing more to push
+    const startSynced = async () => {
+      fetchTimerState.mockResolvedValue(serverState())
+      const timer = start()
+      userId.value = 'alice'
+      await settle()
+      fetchTimerState.mockClear()
+      saveTimerState.mockClear()
+      return timer
+    }
+
+    it('picks up a change made on another device while the tab is open', async () => {
+      const timer = await startSynced()
+      fetchTimerState.mockResolvedValue(serverState({ oranges: 5, updatedAt: Date.now() + 1 }))
+      await vi.advanceTimersByTimeAsync(POLL_INTERVAL)
+
+      expect(timer.oranges).toBe(5)
+    })
+
+    it('does not push back when nothing changed on the server', async () => {
+      await startSynced()
+      await vi.advanceTimersByTimeAsync(POLL_INTERVAL * 2)
+
+      expect(fetchTimerState).toHaveBeenCalledTimes(2)
+      expect(saveTimerState).not.toHaveBeenCalled()
+    })
+
+    it('skips hidden tabs', async () => {
+      await startSynced()
+      setVisibility('hidden')
+      await vi.advanceTimersByTimeAsync(POLL_INTERVAL * 2)
+
+      expect(fetchTimerState).not.toHaveBeenCalled()
+    })
+
+    it('does not poll after logout', async () => {
+      await startSynced()
+      userId.value = null
+      await vi.advanceTimersByTimeAsync(POLL_INTERVAL)
+
+      expect(fetchTimerState).not.toHaveBeenCalled()
+    })
+
+    it('leaves a local change that is still being pushed alone', async () => {
+      const timer = await startSynced()
+      saveTimerState.mockReturnValue(new Promise(() => {})) // the push never finishes
+      timer.clearOranges()
+      await vi.advanceTimersByTimeAsync(POLL_INTERVAL)
+
+      expect(fetchTimerState).not.toHaveBeenCalled()
+    })
   })
 })

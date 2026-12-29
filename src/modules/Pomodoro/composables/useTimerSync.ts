@@ -6,6 +6,8 @@ import { fetchTimerState, saveTimerState, type TimerConflict } from '../api/time
 import { useTimerStore, type FinishedPhase } from '../store/timerStore'
 
 const PUSH_DELAY = 1500
+// how often an open tab checks for changes made on another device
+const POLL_INTERVAL = 15_000
 // the account whose timer is kept in this browser; per device, so it is not part of the synced state
 const OWNER_KEY = 'apelsini:owner'
 
@@ -18,7 +20,9 @@ export interface TimerSyncOptions {
 export function useTimerSync({ userId, onPhaseFinished }: TimerSyncOptions) {
   const timer = useTimerStore()
   const isEnabled = () => Boolean(userId())
+  const isVisible = () => document.visibilityState === 'visible'
   let pushTimeout: ReturnType<typeof setTimeout> | undefined
+  let isPushPending = false
 
   // newer of local and server wins
   async function pull() {
@@ -27,13 +31,23 @@ export function useTimerSync({ userId, onPhaseFinished }: TimerSyncOptions) {
     else push()
   }
 
+  // takes only a newer server state and never pushes, so polling doesn't send a request back every time
+  async function poll() {
+    if (isPushPending) return // a local change is on its way; the server answers it with a 409 if it is older
+    const remote = await fetchTimerState()
+    if (remote && remote.updatedAt > timer.updatedAt) timer.hydrate(remote)
+  }
+
   function push() {
     clearTimeout(pushTimeout)
+    isPushPending = true
     pushTimeout = setTimeout(async () => {
       try {
         await saveTimerState(timer.snapshot())
       } catch (e) {
         if (isApiError<TimerConflict>(e) && e.status === 409 && e.data?.state) timer.hydrate(e.data.state)
+      } finally {
+        isPushPending = false
       }
     }, PUSH_DELAY)
   }
@@ -45,6 +59,7 @@ export function useTimerSync({ userId, onPhaseFinished }: TimerSyncOptions) {
     const owner = localStorage.getItem(OWNER_KEY)
     if (owner && owner !== id) {
       clearTimeout(pushTimeout) // a pending push carries the previous account's state
+      isPushPending = false
       timer.reset()
     }
     localStorage.setItem(OWNER_KEY, id)
@@ -70,6 +85,10 @@ export function useTimerSync({ userId, onPhaseFinished }: TimerSyncOptions) {
 
   // pick up changes made on another device when the tab comes back
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && isEnabled()) pull().catch(() => {})
+    if (isVisible() && isEnabled()) pull().catch(() => {})
   })
+  // and while it stays open; hidden tabs skip it and catch up on visibilitychange
+  setInterval(() => {
+    if (isVisible() && isEnabled()) poll().catch(() => {})
+  }, POLL_INTERVAL)
 }
