@@ -46,6 +46,8 @@ export default defineNuxtConfig({
   pwa: {
     // no update prompt in the UI, so a new version must activate on its own
     registerType: 'autoUpdate',
+    // the SPA rarely navigates and the timer tab stays open for hours, so poll for a new deploy (seconds)
+    client: { periodicSyncForUpdates: 60 * 10 },
     workbox: {
       globPatterns: ['**/*.{js,css,html,otf,png,svg,ico}'],
       cleanupOutdatedCaches: true,
