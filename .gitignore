@@ -39,3 +39,4 @@ CLAUDE.local.md
 .data
 .vercel
 generated
+.env*
