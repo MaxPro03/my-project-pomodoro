@@ -1,13 +1,13 @@
 <template>
   <NuxtPwaManifest />
   <main class="crt app-screen overflow-y-auto px-4 text-white">
-    <PixelSnow />
+    <SnowLayer />
     <NuxtPage />
   </main>
 </template>
 
 <script setup lang="ts">
-import PixelSnow from '@/common/ui/PixelSnow.vue'
+import { SnowLayer } from '@/modules/Snow'
 </script>
 
 <style>
@@ -23,6 +23,7 @@ body {
   height: 100vh;
   height: 100dvh;
   overscroll-behavior: none;
+  isolation: isolate; /* own stacking context, so the z-index: -1 snowfall sits above the body background */
   padding-top: env(safe-area-inset-top);
   padding-bottom: env(safe-area-inset-bottom);
 }

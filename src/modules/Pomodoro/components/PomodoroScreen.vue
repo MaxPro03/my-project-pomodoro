@@ -50,7 +50,8 @@
           {{ a.icon }}
         </button>
       </div>
-      <div class="flex min-h-0 w-full flex-1 items-center justify-center">
+      <!-- side padding keeps the scene clear of the activity buttons -->
+      <div class="orange-slot flex min-h-0 w-full flex-1 items-center justify-center px-8">
         <div ref="bigOrange" class="orange-box relative" :class="{ jump: jumping }">
           <Orange2D
             class="h-full w-full"
@@ -420,9 +421,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   100% { transform: scale(1); }
 }
 
+/* a size container, so the scene can fit both its width and its height */
+.orange-slot {
+  container-type: size;
+}
 .orange-box {
-  height: 100%;
-  max-height: 192px;
+  width: min(100cqw, 100cqh * 4 / 3, 224px);
   aspect-ratio: 4 / 3;
 }
 .clock {
