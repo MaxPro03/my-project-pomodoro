@@ -1,9 +1,14 @@
 <template>
   <NuxtPwaManifest />
   <main class="crt app-screen overflow-y-auto px-4 text-white">
+    <PixelSnow />
     <NuxtPage />
   </main>
 </template>
+
+<script setup lang="ts">
+import PixelSnow from '@/common/ui/PixelSnow.vue'
+</script>
 
 <style>
 html,
